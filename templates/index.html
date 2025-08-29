@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@latest/dist/chartjs-plugin-annotation.min.js"></script>
+
+    <title>Куренков В.С.</title>
+</head>
+<body>
+    <h1>Розробка багатопоточного додатку з web інтерфейсом</h1>
+
+    <div class="plan">
+        <img src="/static/plan1.jpg" class="im1" id="main_image">
+        <img src="/static/off1.png" class="im2" id="light_image_room1">
+        <img src="/static/off2.png" class="im3" id="light_image_room2">
+    </div>
+
+    <div class="console">
+    <div class="room">
+        <h2>Bedroom</h2>
+        <p>Light: <span id="light_room1">{{ "On" if light_states['room1'] else "Off" }}</span></p>
+        <p>Temperature: <span id="temperature_room1">{{ temperature}}</span> &deg;C</p>
+        <a href="/light/room1" class="button">Toggle light</a>
+    </div>
+
+    <div class="room">
+        <h2>General Brightness Level</h2>
+        <form action="/brightness" method="POST">
+        <input type="range" min="0" max="100" value="{{ brightness }}" name="brightness" list="tickmarks">
+        <datalist id="tickmarks">
+        <option value="0">
+        <option value="10">
+        <option value="20">
+        <option value="30">
+        <option value="40">
+        <option value="50">
+        <option value="60">
+        <option value="70">
+        <option value="80">
+        <option value="90">
+        <option value="100">
+        </datalist>
+        <span class="button-container">
+            <button type="submit" class="button" id="submit_button">Update Brightness</button>
+        </span>
+        </form>
+        <p>Brightness value: {{ brightness }} %</p>
+
+    </div>
+
+    <div class="room">
+        <h2>Lounge+Dining</h2>
+        <p>Light: <span id="light_room2">{{ "On" if light_states['room2'] else "Off" }}</span></p>
+        <p>Temperature: <span id="temperature_room2">{{ temperature}}</span> &deg;C</p>
+        <a href="/light/room2" class="button">Toggle light</a>
+    </div>
+    </div>
+     <div class="room">
+        <h2>A room with heating system </h2>
+        <table>
+        <tr>
+            <td>
+                <p id="lower_value">Lower threshold value: {{ N1 }}</p>
+                <p id="upper_value">Upper threshold value: {{ N2 }}</p>
+            </td>
+            <td>
+                <p>Heating system for bedroom: <span id="heating_room1">{{ "On" if heating_states['room1'] else "Off" }}</span></p>
+                <p>Heating system for lounge: <span id="heating_room2">{{ "On" if heating_states['room2'] else "Off" }}</span></p>
+            </td>
+        </tr>
+        </table>
+        <form action="/update_thresholds" method="POST">
+        <label for="N1">Lower threshold:</label>
+        <input type="number" step="any" min="0" max="100" name="N1" id="N1" value="{{ N1 }}" >
+            <br><br>
+        <label for="N2">Upper threshold:</label>
+        <input type="number" step="any" min="0" max="100" id="N2" name="N2" value="{{ N2 }}">
+            <br><br>
+        <input type="submit" class="button" value="Update Thresholds">
+</form>
+    </div>
+
+    <div class="chart-container">
+    <canvas id="temperatureChart"></canvas>
+    </div>
+    <script>
+document.addEventListener('DOMContentLoaded', function() {
+    function updateHeatingState() {
+         $.get('/heating', function(data) {
+             $('#heating_room1').text(data.room1 ? "On" : "Off");
+             $('#heating_room2').text(data.room2 ? "On" : "Off");
+        });
+   }
+
+    function updateTemperature() {
+        $.get('/temperature', function(data) {
+            $('#temperature_room1').text(data.room1[data.room1.length - 1]['temperature']);
+            $('#temperature_room2').text(data.room2[data.room2.length - 1]['temperature']);
+        });
+    }
+
+    function updateThresholds() {
+        $.ajax({
+            url: '/get_thresholds',
+            type: 'GET',
+            dataType: 'json',
+            success: function(data) {
+                $('#lower_value').text("Lower threshold value: " + data.N1);
+                $('#upper_value').text("Upper threshold value: " + data.N2);
+            }
+        });
+    }
+
+
+
+    function updateTemperatureChart() {
+    $.get('/temperature', function(data) {
+        var room1_temp = data.room1.map(item => ({ x: item.time, y: item.temperature }));
+        var room2_temp = data.room2.map(item => ({ x: item.time, y: item.temperature }));
+
+        var ctx = document.getElementById('temperatureChart').getContext('2d');
+
+        if (window.temperatureChart instanceof Chart) {
+            window.temperatureChart.destroy();
+        }
+
+        window.temperatureChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [{
+                    label: 'Temperature in bedroom',
+                    data: room1_temp,
+                    backgroundColor: '#f47467',
+                    borderColor: '#f47467',
+                    borderWidth: 1,
+                    fill: false
+                }, {
+                    label: 'Temperature in lounge',
+                    data: room2_temp,
+                    backgroundColor: '#81344c',
+                    borderColor: '#81344c',
+                    borderWidth: 1,
+                    fill: false
+                }]
+            },
+            options: {
+                scales: {
+                    xAxes: [{
+                        type: 'time',
+                        time: {
+                            parser: 'YYYY-MM-DD HH:mm:ss',
+                            unit: 'minute',
+                            displayFormats: {
+                                minute: 'HH:mm'
+                            }
+                        }
+                    }],
+                    yAxes: [{
+                        ticks: {
+                            beginAtZero: true
+                        }
+                    }]
+                },
+                annotation: {
+                    annotations: [{
+                        type: 'line',
+                        mode: 'horizontal',
+                        scaleID: 'y-axis-0',
+                        value: N1,
+                        borderColor: 'red',
+                        borderWidth: 2,
+                        label: {
+                            content: 'Lower Threshold (' + N1 + ')',
+                            enabled: true,
+                            position: 'center'
+                        }
+                    }, {
+                        type: 'line',
+                        mode: 'horizontal',
+                        scaleID: 'y-axis-0',
+                        value: N2,
+                        borderColor: 'green',
+                        borderWidth: 2,
+                        label: {
+                            content: 'Upper Threshold (' + N2 + ')',
+                            enabled: true,
+                            position: 'center'
+                        }
+                    }]
+                }
+            }
+        });
+    });
+}
+
+
+    function updateLightImage() {
+        var lightState = $('#light_room1').text();
+        var lightImage = $('#light_image_room1');
+        if (lightState === 'On') {
+            lightImage.attr('src', '/static/on1.png');
+        } else {
+            lightImage.attr('src', '/static/off1.png');
+        }
+    }
+
+    function updateLightImage2() {
+        var lightState = $('#light_room2').text();
+        var lightImage = $('#light_image_room2');
+        if (lightState === 'On') {
+            lightImage.attr('src', '/static/on2.png');
+        } else {
+            lightImage.attr('src', '/static/off2.png');
+        }
+    }
+
+    function updateMainImage() {
+        var brightness = $('input[name="brightness"]').val();
+        var mainImage = $('#main_image');
+
+        if (brightness <= 10) {
+            mainImage.attr('src', '/static/plan1.jpg');
+        } else if (brightness <= 30) {
+            mainImage.attr('src', '/static/plan2.jpg');
+        } else if (brightness <= 50) {
+            mainImage.attr('src', '/static/plan3.jpg');
+        } else if (brightness <= 70) {
+            mainImage.attr('src', '/static/plan4.jpg');
+        } else {
+            mainImage.attr('src', '/static/plan5.jpg');
+        }
+    }
+
+    updateTemperature();
+    updateHeatingState();
+    updateTemperatureChart();
+    updateThresholds();
+    updateLightImage();
+    updateLightImage2();
+    updateMainImage();
+
+    setInterval(updateTemperature, 4500);
+    setInterval(updateHeatingState, 4500);
+    setInterval(updateTemperatureChart, 4500);
+    setInterval(updateThresholds, 5000);
+
+    setInterval(function() {
+        updateLightImage();
+        updateLightImage2();
+        updateMainImage();
+    }, 5000);
+
+    $('input[name="brightness"]').on('input', function() {
+        updateMainImage();
+    });
+
+});
+    </script>
+
+</body>
+</html>
